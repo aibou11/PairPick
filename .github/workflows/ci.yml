@@ -1,0 +1,48 @@
+name: ci
+on:
+  pull_request:
+    paths: ['**']
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm run build
+
+  codex_review:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Codex PR review
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          npx --yes @openai/codex-cli pr-review --repo .             --prompt "Review the diff with security/performance/test focus; propose unified diffs."
+
+  codex_autofix:
+    needs: test
+    if: ${{ needs.test.result == 'failure' && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Save CI context
+        run: mkdir -p .ci && echo '${{ toJson(needs.test) }}' > .ci/context.json
+      - name: Codex propose fix
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: npx --yes @openai/codex-cli autofix --context .ci/context.json --mode comment-or-commit

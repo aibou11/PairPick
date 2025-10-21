@@ -1,0 +1,18 @@
+# Optional: If you prefer Codex review in a separate workflow, enable this and remove codex_* jobs from ci.yml
+name: ai-pr-review
+on:
+  pull_request:
+    paths: ['**']
+jobs:
+  codex_review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Codex PR review
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: npx --yes @openai/codex-cli pr-review --repo .
